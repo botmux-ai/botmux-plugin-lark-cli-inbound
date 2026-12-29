@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "platforms": ["lark"],
+  "capabilities": ["status", "inbound", "react"],
+  "endpoints": {
+    "status": "/status",
+    "inboundPoll": "/inbound/poll",
+    "react": "/react"
+  }
+}

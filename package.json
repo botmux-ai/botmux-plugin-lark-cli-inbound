@@ -1,0 +1,34 @@
+{
+  "name": "botmux-plugin-lark-cli-inbound",
+  "version": "0.1.0",
+  "description": "Community inbound-only Botmux imUserBridge using an external lark-cli, with policy narrowing, identity checks and optional user status reactions. No message sending.",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "bun@1.5.0",
+  "engines": { "node": ">=22.0.0" },
+  "keywords": ["botmux-plugin", "botmux", "im-user-bridge", "lark", "feishu", "inbound"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound.git"
+  },
+  "homepage": "https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound#readme",
+  "bugs": { "url": "https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/issues" },
+  "files": ["dist/"],
+  "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
+  "botmux": {
+    "schemaVersion": 1,
+    "id": "lark-cli-inbound",
+    "displayName": "Lark CLI Inbound Bridge",
+    "service": { "mode": "auto" }
+  },
+  "scripts": {
+    "typecheck": "bun check && bun check -p tsconfig.runtime.json",
+    "build": "bun run scripts/build.ts",
+    "validate": "bun run scripts/validate.ts",
+    "pack:release": "bun run build && bun run validate && bun run scripts/pack-release.ts",
+    "test": "bun run typecheck && bun run build && bun run validate && bun test && node --test",
+    "prepublishOnly": "bun run test"
+  },
+  "dependencies": {},
+  "devDependencies": { "@types/node": "22.20.1" }
+}

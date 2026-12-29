@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.dist-*/
+release-assets/
+.release-*/
+coverage/
+.env
+.env.*
+config.json
+owned-reactions.json
+*.log
+*.tmp
+*.tsbuildinfo
+.DS_Store

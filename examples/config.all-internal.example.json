@@ -1,0 +1,19 @@
+{
+  "expectedAppId": "cli_example_app",
+  "expectedOwnerOpenId": "ou_example_owner",
+  "cliBin": "lark-cli",
+  "groupScope": "all_internal",
+  "dmScope": "all_internal_human",
+  "allowChatIds": [],
+  "excludeChatIds": [
+    "oc_example_excluded"
+  ],
+  "allowOwnerSelfChatId": "",
+  "allowOwnerPrefixedCommands": false,
+  "allowOwnerGroupDecisionCommands": false,
+  "triggerPrefixes": [
+    "/ask"
+  ],
+  "ownerSendSignature": "",
+  "port": 18972
+}
