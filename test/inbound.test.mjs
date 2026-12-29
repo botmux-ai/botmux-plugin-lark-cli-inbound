@@ -97,8 +97,8 @@ const mentionOwner = { key: '@_user_1', name: 'Owner', id: { open_id: owner } };
 const guestAsk = (id, chat, extra) => row(id, chat, '@_user_1 ask 进度', { mentions: [mentionOwner], ...extra });
 const callsFor = (f, op) => f.calls().filter(call => call.op === op);
 
-test('all_internal requires a prefix, typed exclusions and no fixed IDs except one opted-in self DM', async t => {
-  for (const patch of [{ groupScope: 'all' }, { triggerPrefixes: [] }, { triggerPrefixes: undefined },
+test('all_internal requires valid settings, typed exclusions and no fixed IDs except one opted-in self DM', async t => {
+  for (const patch of [{ groupScope: 'all' }, { triggerPrefixes: null },
     { triggerPrefixes: [' '] }, { excludeChatIds: null }, { excludeChatIds: ['bad'] }, { allowChatIds: [dm] },
     { allowChatIds: [selfChat, dm], allowOwnerSelfChatId: selfChat }, { allowOwnerSelfChatId: 'bad' }]) {
     const f = await fixture(t, { ...discovery, ...patch });
@@ -316,6 +316,10 @@ test('cancelling a paced page or prefix stops the wait and releases the poll slo
     assert.equal(callsFor(f, 'search').length, 1);
     // Session validation has already passed. A busy slot would return 409 immediately.
     await assert.rejects(f.poll('now', {}, AbortSignal.timeout(600)), { name: 'TimeoutError' });
+    // Rebuilding the baseline does not reset service-wide pacing.
+    assert.equal(callsFor(f, 'search').length, 1);
+    await delay(1650);
+    await assert.rejects(f.poll('now', {}, AbortSignal.timeout(600)), { name: 'TimeoutError' });
     assert.equal(callsFor(f, 'search').length, 2);
   }
 });
@@ -451,7 +455,7 @@ test('a configured prefix cannot enable owner approvals independently of the dec
 
 test('an empty prefix list or a changed login cannot allow self speech', async t => {
   const inactive = await fixture(t, { allowOwnerPrefixedCommands: true, triggerPrefixes: [] });
-  assert.equal((await inactive.poll('now')).status, 503);
+  assert.equal((await inactive.poll('now', { effectivePolicy: undefined })).status, 409);
   assert.deepEqual(inactive.calls(), []);
   const f = await fixture(t, { allowOwnerPrefixedCommands: true, triggerPrefixes: ['different'] });
   const cold = await f.poll('now');

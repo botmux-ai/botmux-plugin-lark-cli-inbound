@@ -38,8 +38,8 @@ test('both application and owner are required before any CLI call', async () => 
   }
 });
 
-test('a host cannot activate an empty or malformed trigger list', async () => {
-  for (const triggerPrefixes of [undefined, [], [''], ['\x00'], ['two words']]) {
+test('a host cannot activate a malformed legacy trigger list', async () => {
+  for (const triggerPrefixes of [null, [''], ['\x00'], ['two words'], ['\u200b']]) {
     await inactive({ triggerPrefixes, allowOwnerPrefixedCommands: true, allowOwnerGroupDecisionCommands: true });
   }
 });
@@ -206,7 +206,7 @@ test('a disabled inherited scope and guest approval replies cannot bypass local 
   const { cursor } = (await f.poll('now')).body;
   f.fixture.rows = [row('peer', dm, 'ask hello'), row('guest', group, '/ok', { root_id: 'om_root' })];
   f.save();
-  const policy = { version: 1, groupScope: 'disabled', dmScope: 'inherit', triggerPrefixes: ['ask'], excludeChatIds: [] };
+  const policy = { version: 1, groupScope: 'disabled', dmScope: 'inherit', triggerPrefixes: ['ask'], excludeChatIds: [], allowChatIds: [] };
   assert.deepEqual((await f.poll(cursor, { effectivePolicy: policy })).body.messages, []);
   assert.deepEqual((await f.poll(cursor)).body.messages.map(m => m.eventId), ['om_peer']);
 });

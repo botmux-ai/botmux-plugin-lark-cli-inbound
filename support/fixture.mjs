@@ -48,8 +48,13 @@ export async function startFixture(options = {}, clockMs, prepare, installed) {
     });
     return { status: res.status, body: await res.json() };
   };
+  // Mirror the host's v1 policy. Passing effectivePolicy: undefined sends
+  // the actual missing-policy case over the wire.
+  const policy = { version: 1, groupScope: config.groupScope ?? 'allowlist', dmScope: config.dmScope ?? 'allowlist',
+    allowChatIds: [...new Set([...(config.allowChatIds ?? []), config.allowOwnerSelfChatId].filter(Boolean))],
+    excludeChatIds: [], triggerPrefixes: (config.triggerPrefixes ?? []).filter?.(p => !/^\/(ok|reject|cancel)$/i.test(p)) };
   const poll = (since, patch = {}, signal) => request('/inbound/poll', {
-    platform: 'lark', sessionId: 'personal-substitute:' + defaults.expectedAppId, since, waitSec: 0, ...patch,
+    platform: 'lark', sessionId: 'personal-substitute:' + defaults.expectedAppId, since, waitSec: 0, effectivePolicy: policy, ...patch,
   }, {}, signal);
   // Never fall back to an executable or an account on the developer's PATH.
   const node = execFileSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' }).trim();
@@ -82,20 +87,24 @@ export async function startFixture(options = {}, clockMs, prepare, installed) {
     cwd: home, env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let bytes = 0;
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { bytes += chunk.length; });
+  let bytes = 0, output = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
+    bytes += chunk.length;
+    if (config.telemetry) output += chunk;
+  });
   const exited = once(child, 'exit');
   const close = async () => {
     if (child.exitCode === null) child.kill('SIGTERM');
     const timeout = setTimeout(() => child.kill('SIGKILL'), 3000);
     try { await exited; } finally { clearTimeout(timeout); }
     rmSync(home, { recursive: true, force: true });
-    if (bytes) throw new Error('unexpected runner output');
+    if (bytes && !config.telemetry) throw new Error('unexpected runner output');
   };
   for (let i = 0; i < 100; i++) {
     try {
       if ((await request('/status', null, { Authorization: 'bad' })).status === 401) {
-        return { request, poll, pid: child.pid, ledger, remaining, port, token, fixture, save, calls, close, setTime };
+        return { request, poll, pid: child.pid, ledger, remaining, port, token, fixture, save, calls, close, setTime,
+          logs: () => output, policy };
       }
     } catch { /* wait for loopback bind */ }
     if (child.exitCode !== null) break;

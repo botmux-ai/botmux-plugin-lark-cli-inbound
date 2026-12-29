@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { loadConfig, pluginId, policySummary } from './config.mjs';
 import { authStatus } from './lark-cli.mjs';
+import { CliError } from './cli-runtime.mjs';
 import { createReactions } from './reactions.mjs';
 import { createInbox } from './inbound.mjs';
 
@@ -56,7 +57,7 @@ const server = createServer(async (req, res) => {
       } catch { return fail(503, 'reaction_unavailable'); }
     }
     if (path !== '/inbound/poll' || req.method !== 'POST') return fail(404, 'not_found');
-    if (config.error) return fail(503, config.error);
+    if (config.error !== undefined) return fail(503, config.error);
     const input = await readBody(req);
     if (input?.sessionId !== 'personal-substitute:' + config.expectedAppId) return fail(403, 'session_mismatch');
     if (input.platform !== 'lark' || typeof input.since !== 'string' || !/^(now|v1:\d{1,16}:\d{1,16})$/.test(input.since)
@@ -70,7 +71,11 @@ const server = createServer(async (req, res) => {
       const result = await poll(input, controller.signal);
       send(result.ok ? 200 : 409, result);
     } finally { busy = false; }
-  } catch { fail(503, 'inbound_unavailable'); }
+  } catch (error) {
+    const kind = error instanceof CliError && error.source !== 'auth' ? error.kind : undefined;
+    fail(503, kind === 'rate_limited' ? 'inbound_rate_limited'
+      : kind === 'timeout' ? 'inbound_timeout' : 'inbound_unavailable');
+  }
 });
 server.listen(config.port, '127.0.0.1', () => { void reactions.sweep().catch(() => {}); });
 for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => {

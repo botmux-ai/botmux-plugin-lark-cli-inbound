@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export const sources = [
   'im-user-bridge/index.json',
   'service/config.mjs', 'service/inbound.mjs', 'service/index.js',
+  'service/cli-runtime.mjs', 'service/discovery.mjs',
   'service/lark-cli.mjs', 'service/reactions.mjs', 'service/runner.mjs',
 ].sort();
 export const runtime = [...sources, 'package.json', 'botmux-build/stamp'].sort();

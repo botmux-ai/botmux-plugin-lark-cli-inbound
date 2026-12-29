@@ -11,9 +11,7 @@
   "allowOwnerSelfChatId": "oc_example_self",
   "allowOwnerPrefixedCommands": true,
   "allowOwnerGroupDecisionCommands": false,
-  "triggerPrefixes": [
-    "/ask"
-  ],
+  "triggerPrefixes": [],
   "ownerSendSignature": "",
   "port": 18972
 }

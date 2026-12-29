@@ -36,7 +36,7 @@ export async function probe(runtimeDir) {
     assert.deepEqual(body.features, { react: true });
     assert.deepEqual(body.capabilities, ['status', 'inbound', 'react']);
     assert.deepEqual(body.policy, { groupScope: 'allowlist', dmScope: 'allowlist', hasSelfChat: true,
-      excludedCount: 0, triggerPrefixes: ['/ask', '/other'] });
+      excludedCount: 0, triggerPrefixes: [] });
     const send = (await f.request('/send', {})).status;
     assert.equal(send, 405);
     assert.equal((await f.poll('now', { sessionId: 'personal-substitute:cli_other' })).status, 403);

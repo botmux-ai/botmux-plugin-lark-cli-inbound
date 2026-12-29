@@ -67,6 +67,17 @@ if (args[0] === 'auth') {
         emit({ code: 0, data: {} });
       }
     } else throw new Error('unexpected reaction list');
+  } else if (args[2] === '/open-apis/im/v1/chats') {
+    assert.equal(args[1], 'GET');
+    assert.equal(params.sort_type, 'ByActiveTimeDesc');
+    assert.equal(params.user_id_type, 'open_id');
+    assert.ok(['group', 'p2p', 'p2p,group'].includes(params.types));
+    assert.ok(params.page_size > 0 && params.page_size <= 100);
+    record({ op: 'probe', ...params });
+    if (!fixture.activeChats) {
+      process.stderr.write(JSON.stringify({ ok: false, error: { type: 'authorization', subtype: 'missing_scope' } }));
+      process.exitCode = 3;
+    } else emit({ ok: true, data: { items: fixture.activeChats.map(chat_id => ({ chat_id })) } });
   } else if (args[2] === '/open-apis/im/v1/messages/search') {
     assert.ok(fixture.groupScope === 'all_internal' || fixture.dmScope === 'all_internal_human');
     assert.equal(args[1], 'POST');
@@ -74,7 +85,7 @@ if (args[0] === 'auth') {
     const { query, filter } = JSON.parse(args[args.indexOf('--data') + 1]);
     const dual = fixture.dmScope === 'all_internal_human';
     if (filter.chat_type === 'p2p') {
-      assert.ok(dual && query && query !== '/ok');
+      assert.ok(dual && query !== '/ok');
     } else assert.equal(filter.chat_type, 'group');
     const seconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/;
     const { start_time, end_time } = filter.time_range;
@@ -86,8 +97,14 @@ if (args[0] === 'auth') {
     const end = Date.parse(filter.time_range.end_time);
     const offset = Number(params.page_token ?? 0);
     const limit = offset + Math.min(fixture.pageSize ?? 35, 35);
-    record({ op: 'search', query, start, end, offset, ...(dual ? { type: filter.chat_type, at: Date.now() } : {}),
+    record({ op: 'search', query, start, end, offset, ...(query === '' ? { filter } : {}),
+      ...(dual ? { type: filter.chat_type, at: Date.now() } : {}),
       ...(fixture.timeSearches ? { at: Date.now() } : {}) });
+    if (fixture.slowSearch) await new Promise(resolve => setTimeout(resolve, 15000));
+    if (fixture.searchError) {
+      process.stderr.write(JSON.stringify({ ok: false, error: fixture.searchError }));
+      process.exit(1);
+    }
     if (fixture.failSearch) process.exit(1);
     const hits = fixture.hits ?? fixture.rows.filter(m => m.body.content.toLowerCase().includes(query.toLowerCase()))
       .map(({ chat_id, message_id, create_time }) => ({ chat_id, message_id, create_time }));
@@ -122,6 +139,14 @@ if (args[0] === 'auth') {
       writeFileSync(join(home, 'fixture.json'), JSON.stringify(fixture));
     }
     emit({ code: 0, data: { items: fixture.chats } });
+  } else if (params.container_id_type === 'thread') {
+    assert.deepEqual(args.slice(1, 3), ['GET', '/open-apis/im/v1/messages']);
+    assert.equal(params.sort_type, 'ByCreateTimeDesc');
+    assert.ok(params.page_size > 0 && params.page_size <= 50);
+    assert.ok(!('start_time' in params || 'end_time' in params));
+    record({ op: 'thread', ...params });
+    const items = (fixture.threads?.[params.container_id] ?? []).slice(0, params.page_size);
+    emit({ ok: true, data: { items }, _notice: {} });
   } else {
     assert.deepEqual(args.slice(1, 3), ['GET', '/open-apis/im/v1/messages']);
     assert.equal(params.container_id_type, 'chat');
@@ -129,7 +154,8 @@ if (args[0] === 'auth') {
     assert.ok(params.page_size > 0);
     const id = params.container_id;
     record({ op: 'list', id, start: params.start_time });
-    if (fixture.groupScope === 'all_internal') assert.equal(id, fixture.selfChat);
+    if (fixture.activeChats?.includes(id)) assert.equal(params.page_size, 50);
+    else if (fixture.groupScope === 'all_internal') assert.equal(id, fixture.selfChat);
     else assert.ok(fixture.allowChatIds.includes(id));
     if (fixture.failRead) process.exit(1);
     if (fixture.switchOwnerOnList) {
