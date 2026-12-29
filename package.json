@@ -1,6 +1,6 @@
 {
   "name": "botmux-plugin-lark-cli-inbound",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Community inbound-only Botmux imUserBridge using an external lark-cli, with policy narrowing, identity checks and optional user status reactions. No message sending.",
   "type": "module",
   "license": "MIT",
@@ -9,10 +9,10 @@
   "keywords": ["botmux-plugin", "botmux", "im-user-bridge", "lark", "feishu", "inbound"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound.git"
+    "url": "git+https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound.git"
   },
-  "homepage": "https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound#readme",
-  "bugs": { "url": "https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/issues" },
+  "homepage": "https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound#readme",
+  "bugs": { "url": "https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/issues" },
   "files": ["dist/"],
   "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
   "botmux": {
