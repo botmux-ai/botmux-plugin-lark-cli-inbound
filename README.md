@@ -1,20 +1,37 @@
 # Lark CLI Inbound Bridge
 
-[简体中文](README.zh-CN.md) · [Configuration examples](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/tree/main/examples)
+[简体中文](README.zh-CN.md) · [Configuration examples](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/tree/main/examples)
 
 An independent community plugin for Botmux. This project is unaffiliated with the official Botmux plugins. It reads selected Lark or Feishu conversations through an external `lark-cli` signed in as the owner. It can also add and remove user status reactions at the host's request.
 
-The `imUserBridge` declares only `status`, `inbound` and `react`. It has no message-sending capability. `/send` always returns HTTP 405. Configure Botmux's platform `send_as_user` separately for replies.
+The `imUserBridge` declares only `status`, `inbound` and `react`. It has no `send` capability. `/send` always returns HTTP 405. Configure Botmux's platform `send_as_user` separately for replies.
 
 ## Host compatibility
 
-**Botmux v3.96.0 and earlier cannot install this plugin.** At the 2026-12-29 compatibility check, v3.96.0 was the latest stable release. Its scanner requires both the `send` capability and endpoint. Its core also lacks `effectivePolicy`, `ownerSelfChat`, `p2pPeer`, `turnKey` and `reactionId`.
+**Botmux v3.96.0 and earlier cannot install this plugin.** These versions require a `send` capability and endpoint. At the v0.2.0 release check on 2026-12-29, no stable Botmux release included support for inbound-only bridges.
 
-[Botmux PR #6731](https://github.com/deepcoldy/botmux/pull/6731) added inbound-only bridges on the main development branch in commit [`44053459b18d7923a57f96c70bb18a17a25ceaf1`](https://github.com/deepcoldy/botmux/commit/44053459b18d7923a57f96c70bb18a17a25ceaf1). The installer and loopback tests used `66f5027e5085`, a development snapshot. Its bridge protocol file was verified byte-for-byte against `44053459b18d`. Until the first stable release containing that merge, use a host build that includes the merge. No minimum stable version has been assigned.
+**New in v0.2.0** ([PR #1](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/pull/1)) — The plugin reads active chats and recent threads directly to reduce polling latency. It follows the trigger prefixes in the host's `effectivePolicy`.
+
+- **Installation, prefixed questions and faster polling** work with [Botmux #6731](https://github.com/deepcoldy/botmux/pull/6731) alone. Use a build containing merge commit [`44053459b18d`](https://github.com/deepcoldy/botmux/commit/44053459b18d7923a57f96c70bb18a17a25ceaf1) or wait for the first stable release that includes it.
+- **Full prefix-free discovery and separate group and DM rules** require [Botmux #6777](https://github.com/deepcoldy/botmux/pull/6777), still open at the release check. Until it merges and ships, keep using prefixes. The host needs that change to sync `groupRequirePrefix` and `dmRequirePrefix` independently.
+
+Earlier installation and loopback checks used development snapshot `66f5027e5085`. Its bridge protocol file matched `44053459b18d` byte for byte.
 
 ## Requirements and user permissions
 
-Install and sign in to the external Lark CLI as the OS user running the service. Check `lark-cli auth status --json` privately. The application and its app-scoped owner open ID must match the Botmux account. An open ID from another app cannot be reused. The plugin bundles no CLI, reads no CLI token files and has no runtime npm dependencies. It runs as ESM under the host's Node 22+ or Bun 1.5 runtime.
+The external Lark CLI is available on npm as [`@larksuite/cli`](https://www.npmjs.com/package/@larksuite/cli) ([source and installation guide](https://github.com/larksuite/cli), MIT). Run these commands as the OS user running the service.
+
+```sh
+npx @larksuite/cli@latest install
+lark-cli config init
+lark-cli auth login --recommend
+```
+
+To limit access, use `lark-cli auth login --scope "<scope>"` in place of the last command and choose the permissions you need from the table below. Check `lark-cli auth status --json` privately. The application and its app-scoped owner open ID must match the Botmux account. An open ID from another app cannot be reused.
+
+We checked the commands, API schemas and user scopes against `@larksuite/cli` 1.0.101. The review baseline was 1.0.100 and npm's `latest` was 1.0.102 at the release check. No minimum CLI version has been established. Neither the public review nor CI tested end-to-end messaging or reaction writes with a signed-in Lark or Feishu account.
+
+The plugin bundles no CLI, reads no CLI token files and has no runtime npm dependencies. It runs as ESM under the host's Node 22+ or Bun 1.5 runtime.
 
 The service invokes `lark-cli api … --as user`. Request only the user scopes needed for enabled paths. Both group and direct-message reads require their respective scopes if both are enabled.
 
@@ -35,7 +52,7 @@ Check scope availability and user consent for your tenant. CLI login alone does 
 Review the plugin and the host version before installing. Once the GitHub release is available, install the tagged asset with
 
 ```sh
-botmux plugin install github:dafeizhou/botmux-plugin-lark-cli-inbound@v0.1.0
+botmux plugin install github:botmux-ai/botmux-plugin-lark-cli-inbound@v0.2.0
 ```
 
 For local development, build the checkout first. From its parent directory, choose one installation mode.
@@ -87,9 +104,9 @@ A missing file or invalid configuration leaves the loopback service running with
 
 ### Choose the smallest scope
 
-- [Allowlist](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.allowlist.example.json) reads only the named internal group and DM. Try a message such as `/ask status`. Direct self reads also require the self chat ID in the allowlist.
-- [Self chat](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.self-chat.example.json) pins just one DM and enables owner questions. Its peer must be the owner. A message the owner sends to another person never qualifies.
-- [All internal](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.all-internal.example.json) explicitly enables both discovery modes. A guest in a discovered group must lead with a real mention of the owner. Internal human DMs require a verified user peer, matching sender and a nonempty question. Approval commands cannot be DM discovery prefixes.
+- [Allowlist](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/blob/main/examples/config.allowlist.example.json) reads only the named internal group and DM. Try a message such as `/ask status`. Direct self reads also require the self chat ID in the allowlist.
+- [Self chat](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/blob/main/examples/config.self-chat.example.json) pins just one DM and enables owner questions. Its peer must be the owner. A message the owner sends to another person never qualifies.
+- [All internal](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/blob/main/examples/config.all-internal.example.json) explicitly enables both discovery modes. A guest in a discovered group must lead with a real mention of the owner. Internal human DMs require a verified user peer, matching sender and a nonempty question. Approval commands cannot be DM discovery prefixes.
 
 In either discovery mode, `allowChatIds` must be empty or contain only the pinned self chat. It cannot add a second fixed reader. A self pin is optional for all-human search. Owner questions always require the owner opt-in. Forwarded or attached owner and discovered questions are ignored. The plugin never downloads attachments.
 

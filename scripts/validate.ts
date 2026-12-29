@@ -18,7 +18,7 @@ assert.deepEqual(pkg.engines, { node: '>=22.0.0' });
 assert.deepEqual(pkg.keywords, ['botmux-plugin', 'botmux', 'im-user-bridge', 'lark', 'feishu', 'inbound']);
 assert.deepEqual(pkg.files, ['dist/']);
 assert.deepEqual(pkg.dependencies, {});
-const repo = 'https://github.com/dafeizhou/' + pkg.name;
+const repo = 'https://github.com/botmux-ai/' + pkg.name;
 assert.deepEqual(pkg.repository, { type: 'git', url: 'git+' + repo + '.git' });
 assert.equal(pkg.homepage, repo + '#readme');
 assert.deepEqual(pkg.bugs, { url: repo + '/issues' });
