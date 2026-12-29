@@ -7,7 +7,7 @@ const self = 'oc_SELF_TEST', guest = 'ou_GUEST_SYNTH';
 const base = { groupScope: 'allowlist', dmScope: 'all_internal_human', triggerPrefixes: ['ask'],
   allowChatIds: [], allowOwnerPrefixedCommands: true, excludeChatIds: ['oc_BLOCKED'] };
 const requested = { version: 1, groupScope: 'all_internal', dmScope: 'all_internal_human',
-  triggerPrefixes: ['ask'], excludeChatIds: [] };
+  triggerPrefixes: ['ask'], excludeChatIds: [], allowChatIds: [] };
 const speaker = id => ({ sender: { id, sender_type: 'user' } });
 const peer = (chat_id, patch = {}) => ({ chat_id, external: false, chat_mode: 'p2p',
   p2p_target_id: guest, p2p_target_type: 'user', ...patch });
@@ -26,8 +26,8 @@ async function setup(t, patch = {}, clock, manual = []) {
 }
 const ops = (f, op) => f.calls().filter(c => c.op === op);
 
-test('internal DM discovery requires explicit prefixes and protects the local ceiling', async t => {
-  for (const patch of [{ dmScope: 'all' }, { triggerPrefixes: [] }, { triggerPrefixes: ['/ok'] },
+test('internal DM discovery rejects unsafe prefixes and protects the local ceiling', async t => {
+  for (const patch of [{ dmScope: 'all' }, { triggerPrefixes: null }, { triggerPrefixes: ['/ok'] },
     { allowChatIds: [dm] }, { triggerPrefixes: [''] }]) {
     const f = await setup(t, patch);
     assert.equal((await f.request('/status')).body.ready, false);
@@ -36,7 +36,7 @@ test('internal DM discovery requires explicit prefixes and protects the local ce
   const f = await setup(t, { groupScope: 'all_internal', dmScope: undefined, allowOwnerSelfChatId: self });
   const { body } = await f.request('/status');
   assert.deepEqual(body.policy, { groupScope: 'all_internal', dmScope: 'allowlist', hasSelfChat: true,
-    excludedCount: 1, triggerPrefixes: ['ask'] });
+    excludedCount: 1, triggerPrefixes: [] });
   assert.equal(JSON.stringify(body).includes(self), false);
   const { body: cold } = await f.poll('now', { effectivePolicy: requested });
   f.fixture.rows = [row('ignored', dm, 'ask ask')];
@@ -58,7 +58,7 @@ test('a broad request still verifies peer direction inside the local allowlist w
   assert.deepEqual(ops(f, 'search'), []);
 });
 
-test('incremental DM search verifies users before mget, binds direction and never enumerates', async t => {
+test('incremental DM search verifies users before mget and binds direction when probing lacks scope', async t => {
   const floor = 1_800_000_000_123;
   const f = await setup(t, {}, floor);
   f.fixture.rows = [row('prior', dm, 'ask old', { create_time: floor - 10 })];
@@ -137,10 +137,12 @@ test('core restrictions can only narrow DM searches, prefixes and exclusions', a
   const cold = await poll('now', { dmScope: 'owner_self_only' });
   f.fixture.rows = [row('peer', dm, 'ask test'), row('excluded', 'oc_BLOCKED', 'ask test')];
   f.save();
-  for (const patch of [{ dmScope: 'owner_self_only' }, { dmScope: 'disabled' }, { triggerPrefixes: ['other'] }]) {
+  for (const patch of [{ dmScope: 'owner_self_only' }, { dmScope: 'disabled' }]) {
     assert.deepEqual((await poll(cold.cursor, patch)).messages, []);
   }
   assert.deepEqual(ops(f, 'search'), []);
+  assert.deepEqual((await poll(cold.cursor, { triggerPrefixes: ['other'] })).messages, []);
+  assert.equal(ops(f, 'search').at(-1).query, 'other');
   assert.deepEqual((await poll(cold.cursor, { excludeChatIds: [dm] })).messages, []);
   assert.deepEqual(ops(f, 'batch'), []);
   assert.equal((await poll(cold.cursor, { version: 2 })).ok, false);

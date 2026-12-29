@@ -21,7 +21,8 @@
 | OpenAPI 方法和路径 | 用途 | 用户权限 |
 | --- | --- | --- |
 | `POST /open-apis/im/v1/chats/batch_query` | 核验会话类型、外部标记和私聊对端 | `im:chat:read` |
-| `GET /open-apis/im/v1/messages` | 直读白名单或固定的自聊 | 群聊用 `im:message.group_msg:get_as_user`，私聊用 `im:message.p2p_msg:get_as_user` |
+| `GET /open-apis/im/v1/chats` | 探测活跃会话，缺少授权时退回搜索 | `im:chat:read` |
+| `GET /open-apis/im/v1/messages` | 直读已授权会话和话题 | 群聊用 `im:message.group_msg:get_as_user`，私聊用 `im:message.p2p_msg:get_as_user` |
 | `POST /open-apis/im/v1/messages/search` | 仅在发现模式下搜索 | `search:message` |
 | `GET /open-apis/im/v1/messages/mget` | 获取搜索命中的权威原消息 | 上述对应的群聊或私聊读取权限 |
 | `POST /open-apis/im/v1/messages/:message_id/reactions` | 可选的状态表情 | `im:message.reactions:write_only` |
@@ -56,7 +57,7 @@ botmux plugin service status lark-cli-inbound
 botmux plugin service restart lark-cli-inbound
 ```
 
-服务模式为 `auto`。请在 Botmux 中为相同账号选择独立纯入站插件，对齐宿主的范围与触发前缀，并保持只有一个匹配的收件插件就绪。只对指定机器人启用时，可在启用命令后追加 `--bot <名称或索引>`。重新安装或卸载前先停止服务。
+服务模式为 `auto`。请在 Botmux 中为相同账号选择独立纯入站插件，核对授权范围，在宿主设置触发前缀，并保持只有一个匹配的收件插件就绪。只对指定机器人启用时，可在启用命令后追加 `--bot <名称或索引>`。重新安装或卸载前先停止服务。
 
 ```sh
 botmux plugin service stop lark-cli-inbound && botmux plugin uninstall lark-cli-inbound
@@ -74,11 +75,11 @@ botmux plugin service stop lark-cli-inbound && botmux plugin uninstall lark-cli-
 | `dmScope` | `"allowlist"` | 固定私聊白名单、仅自聊 `"owner_self_only"` 或全部内部真人私聊 `"all_internal_human"` |
 | `allowChatIds` | `[]` | 内部会话 `oc_` ID 列表，未开启发现模式时至少需要一个 |
 | `excludeChatIds` | `[]` | 排除的会话优先于任何允许范围 |
-| `triggerPrefixes` | `[]` | 至少一个触发词，每个 1 至 32 个字符，不含空白，忽略大小写。空列表不启动收件 |
+| `triggerPrefixes` | `[]` | 推荐留空或省略，跟随宿主。旧词表每项 1 至 32 个字符，不含空白或控制字符 |
 | `allowOwnerPrefixedCommands` | `false` | 接受本人在范围内的群聊和已核验自聊中发出的带前缀问题 |
 | `allowOwnerSelfChatId` | `""` | 指定一个经核验的本人自聊供直读。兼容旧值 `null`，同样关闭固定直读 |
 | `allowOwnerGroupDecisionCommands` | `false` | 接受本人在群话题下严格匹配的纯文本审批回复 `/ok`、`/reject` 或 `/cancel`。发现模式仅额外搜索 `/ok` |
-| `ownerSendSignature` | `""` | 可选。非空时过滤包含署名的消息，留空时跳过署名匹配，仍做身份和重复检查 |
+| `ownerSendSignature` | `""` | 忽略含有署名的消息。无前缀自聊须设置非空值 |
 
 `LARK_CLI_BIN` 优先于 `cliBin`，`LARK_CLI_INBOUND_PORT` 优先于配置端口。读取配置文件时，`LARK_CLI_INBOUND_CONFIG` 优先于宿主提供的 `api.config.path`，服务进程兜底使用 `BOTMUX_PLUGIN_HOME/config.json`。建议使用绝对路径，在宿主服务环境中设置这些变量。
 
@@ -88,21 +89,48 @@ botmux plugin service stop lark-cli-inbound && botmux plugin uninstall lark-cli-
 
 - [白名单](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.allowlist.example.json) 只读指定的内部群和私聊，可用 `/ask 状态` 触发。若需直读本人自聊，自聊 ID 也必须在白名单中。
 - [仅本人自聊](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.self-chat.example.json) 仅指定一个私聊并允许本人发起提问。对端必须是本人。本人发给他人的私聊不会触发。
-- [全部内部会话](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.all-internal.example.json) 显式开启两种发现模式。在发现的群聊里，其他成员须在前缀前真实提及本人。内部真人私聊需核验用户对端，发送者必须与对端匹配，前缀后须有非空问题。审批命令不能作为私聊搜索前缀。
+- [全部内部会话](https://github.com/dafeizhou/botmux-plugin-lark-cli-inbound/blob/main/examples/config.all-internal.example.json) 显式开启两种发现模式。在发现的群聊里，其他成员须以真实的本人提及开头。内部真人私聊需核验用户对端，发送者必须与对端匹配，问题不能为空。审批命令不能作为私聊搜索前缀。
 
 开启任一发现模式时，`allowChatIds` 只能留空或仅含指定的自聊 ID，不能额外增加其他固定收件范围。全部内部真人私聊搜索可不指定自聊 ID。本人提问始终需要显式开启。本人问题和搜索发现的问题会过滤转发及带附件的消息。插件不会下载附件。
+
+### 宿主策略
+
+`effectivePolicy` 必须提供 `version: 1`、`groupScope`、`dmScope`、`allowChatIds`、`excludeChatIds` 和 `triggerPrefixes`。缺失、类型非法、含审批命令或版本错误时拒绝收件。双方范围取交集，任一侧排除都生效。插件旧触发词仅做格式校验，状态摘要返回空词表，改词只需改宿主。
+
+可选的 `groupTriggerPrefixes` 和 `dmTriggerPrefixes` 分别覆盖对应场景的词表，省略时使用公共词表。场景词表明确为空，或对应布尔字段 `groupRequirePrefix`、`dmRequirePrefix` 明确为 `false` 时，允许无前缀提问。开关未传且词表非空时仍要求前缀。旧宿主可能不下发开关，或在准入、卡片和表情环节再次要求前缀。
+
+无前缀的群提问须以真实的本人提及开头。私聊只收已核验真人对端的入站消息。本人无前缀自聊还需固定自聊 ID、开启 `allowOwnerPrefixedCommands`，并将 `ownerSendSignature` 配成与宿主一致的非空署名以过滤回显。无前缀路径拒绝附件、转发和审批命令。搜索显式传空 `query`，限定场景和时间窗口，群聊还限定 `is_at_me`。
+
+### 可选轮询设置
+
+默认值适用于同一账号还有其他读取进程的场景。除 `telemetry` 外均为整数，超出范围会拒绝启动收件。
+
+| 字段 | 默认值 | 范围 | 用途 |
+| --- | --- | --- | --- |
+| `minSearchSpacingMs` | `2500` | 1000–60000 | 搜索结束后的最短间隔，毫秒 |
+| `maxSearchesPerMinute` | `12` | 1–60 | 滚动一分钟搜索次数，含翻页和失败 |
+| `maxHotThreads` | `5` | 0–50 | 近期已核验话题数，0 关闭 |
+| `hotThreadTtlMs` | `1800000` | 1000–86400000 | 最近一次合格消息后的有效期，毫秒 |
+| `hotThreadPageSize` | `15` | 1–50 | 每个话题直读的最新消息数 |
+| `activeChatPageSize` | `25` | 1–100 | 按活跃度排序的会话首页大小 |
+| `maxActiveDirectChatsPerPoll` | `3` | 0–25 | 每次长轮询最多直读的活跃会话数，0 关闭探测 |
+| `searchFallbackEveryNScans` | `3` | 1–10 | 探测开启时每隔几次扫描轮转一次搜索 |
+| `maxReadConcurrency` | `1` | 1–8 | 会话、话题、元数据和原消息读取的并发上限 |
+| `telemetry` | `false` | 布尔值 | 每次轮询向标准错误输出一行脱敏 JSON |
 
 ## 安全模型与投递限制
 
 - 服务只监听 `127.0.0.1`。Botmux 注入 Bearer 令牌和插件 ID，插件对两个请求头的定长摘要做恒定时间比较。`GET /status` 返回就绪状态、`features.react` 和不含会话或本人 ID 的策略摘要。
-- `POST /inbound/poll` 只接受配置应用对应的 `personal-substitute:<appId>` 会话。`effectivePolicy` 第 1 版与本地范围及前缀取交集，任一侧的排除项都优先。未知版本被拒绝。最终准入与回复仍由 Botmux 控制。
-- 所有 CLI 调用共用串行队列，通过 `execFile` 直接执行，关闭 shell，仅传递白名单环境变量。桥接令牌和令牌覆盖变量不会下传。请保护可执行文件、配置和 PATH。登录凭据由 CLI 管理。
+- `POST /inbound/poll` 只接受配置应用对应的 `personal-substitute:<appId>` 会话。最终准入与回复由 Botmux 控制。
+- 身份核验、搜索和表情写入独占执行。发生凭据刷新错误后，先等待读取结束，再独占核验身份，并串行执行下次 API 调用。CLI 通过 `execFile` 直接执行，关闭 shell，仅传递白名单环境变量。桥接令牌和令牌覆盖变量不会下传。请保护可执行文件、配置和 PATH。登录凭据由 CLI 管理。
 - 冷启动使用 `since="now"` 跳过历史。用返回的游标确认一批消息。同一策略和条数限制下重读未确认批次，消息 ID 保持稳定。游标和去重状态保存在内存中，重启会重新建立基线，停机期间的消息可能漏收。
-- 发现模式以 UTC 整秒搜索，用 `mget` 复核毫秒时间。搜索回看 60 秒，直读回看 5 秒，会话元数据缓存 30 秒，搜索间隔 2.5 秒。每个查询最多 3 页，每页 35 条。索引延迟、轮换查询、短时大量消息和元数据更新延迟都可能影响收件。轮询不能保证补齐全部历史。
+- 活跃会话按相对位次上升判断，再核验会话属性，缓存 30 秒。探测失败会报告错误类别并退回搜索，身份失效会中止轮询。话题直读按创建时间倒序，只在本地检查时间。固定直读回看 5 秒，活跃直读和搜索回看 60 秒。搜索按 UTC 整秒向外取整，最多 3 页，每页 35 条，按原消息毫秒时间复核。搜索只补足剩余间隔，限流或超时后暂停 15、30、60 秒，服务端要求更长时遵守其要求。索引延迟、突发流量和分页上限可能造成漏读。
 - `POST /react` 只接受 `OnIt` 和 `DONE`。Botmux 应传入稳定的 `turnKey` 并保留返回的 `reactionId`。撤回时核验归属，绝不枚举或批量删除表情。仅将 `OnIt` 句柄、定位和归属字段以及创建时间以 `0600` 权限原子写入 `owned-reactions.json`，不含正文或凭据。`DONE` 仅在内存中短期去重。
 - 客户端断开时，插件尝试按句柄撤回正在添加的 `OnIt`。重启后以至少一秒的间隔串行核验和清理归属匹配的记录。超过 24 小时的记录只在本地淘汰。句柄丢失或权限被撤销时，表情可能保留。写入超时为 6 秒，不自动重试。
 
 ## 开发与发布
+
+在含 v0.1.0 历史的本地仓库用 `node support/benchmark.mjs` 复跑离线模拟。构建后可在仅回环联网的隔离环境执行 `bun support/botmux-wire.mjs <可信宿主源码目录>` 核查旧版宿主接线。该脚本执行本地宿主代码，使用假 CLI、模拟模型和模拟发送。
 
 请使用 Bun 1.5.0、带 npm 的 Node 22 和 tar。测试使用合成身份、临时用户目录、隔离的假 CLI 和回环服务，无需登录飞书。
 

@@ -12,9 +12,7 @@
   "allowOwnerSelfChatId": "",
   "allowOwnerPrefixedCommands": false,
   "allowOwnerGroupDecisionCommands": false,
-  "triggerPrefixes": [
-    "/ask"
-  ],
+  "triggerPrefixes": [],
   "ownerSendSignature": "",
   "port": 18972
 }
