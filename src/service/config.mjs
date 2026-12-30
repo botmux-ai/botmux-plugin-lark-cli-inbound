@@ -103,9 +103,14 @@ export function restrictPolicy(config, policy) {
   if (policy?.version !== 1 || !['allowlist', 'all_internal', 'disabled'].includes(policy.groupScope)
       || !['allowlist', 'owner_self_only', 'all_internal_human', 'inherit', 'disabled'].includes(policy.dmScope)
       || !Array.isArray(policy.excludeChatIds) || !policy.excludeChatIds.every(validChatId)
-      || ['groupRequirePrefix', 'dmRequirePrefix'].some(k => k in policy && typeof policy[k] !== 'boolean')
-      || !Array.isArray(policy.allowChatIds) || !policy.allowChatIds.every(validChatId)) return;
-  const requested = { ...policy };
+      || ['groupRequirePrefix', 'dmRequirePrefix'].some(k => k in policy && typeof policy[k] !== 'boolean')) return;
+  // Botmux 3.97.0 can omit the shared list even in mixed scopes. Never fill
+  // an allowlist from local IDs. Self-only DMs still require an opted-in pin.
+  const selfPin = policy.dmScope === 'owner_self_only' && policy.groupScope !== 'allowlist'
+    && config.allowOwnerPrefixedCommands && config.allowOwnerSelfChatId;
+  const { allowChatIds = selfPin ? [selfPin] : [] } = policy;
+  if (!Array.isArray(allowChatIds) || !allowChatIds.every(validChatId)) return;
+  const requested = { ...policy, allowChatIds };
   for (const key of ['triggerPrefixes', 'groupTriggerPrefixes', 'dmTriggerPrefixes']) {
     if (key !== 'triggerPrefixes' && !(key in policy)) continue;
     const list = policy[key];

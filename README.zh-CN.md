@@ -8,12 +8,12 @@
 
 ## 宿主兼容性
 
-**Botmux v3.96.0 及更早版本无法安装本插件。** 这些版本的安装器强制要求 `send` 能力和端点。2026-12-29 核查 v0.2.0 发版条件时，尚无支持纯入站桥接的 Botmux 正式稳定版。
+**在 [Botmux v3.97.0](https://github.com/deepcoldy/botmux/releases/tag/v3.97.0) 上用 v0.2.1 接收带前缀的问题。** 本版修复了宿主省略 `allowChatIds` 时插件拒绝轮询的问题。插件仍受本地权限限制。宿主为群聊或私聊设置白名单时，若省略名单或传入空数组，对应场景均不收件。
 
 **v0.2.0 新增功能**（[PR #1](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/pull/1)）包括直读活跃会话和近期话题以降低收件延迟，以及按宿主下发的 `effectivePolicy` 匹配触发词。
 
-- **安装、带前缀提问和收件提速**只需要 [Botmux #6731](https://github.com/deepcoldy/botmux/pull/6731)。请使用包含合并提交 [`44053459b18d`](https://github.com/deepcoldy/botmux/commit/44053459b18d7923a57f96c70bb18a17a25ceaf1) 的宿主构建，或等待首个包含该提交的正式稳定版。
-- **完整的免前缀发现和群聊、私聊独立触发策略**需要 [Botmux #6777](https://github.com/deepcoldy/botmux/pull/6777)。发版核查时该 PR 仍处于开放状态，尚未合并。合并并发布前请继续使用前缀。宿主需要这项改动才能分别同步 `groupRequirePrefix` 和 `dmRequirePrefix`。
+- **Botmux v3.96.0 及更早版本无法安装本插件。** 这些版本强制要求 `send` 能力和端点。[Botmux #6731](https://github.com/deepcoldy/botmux/pull/6731) 增加了对纯入站插件的支持。
+- **完整的免前缀发现和群聊、私聊独立触发策略**需要宿主包含 [Botmux #6777](https://github.com/deepcoldy/botmux/pull/6777)。Botmux v3.97.0 只下发公共词表，请继续使用前缀。
 
 此前的安装和回环测试使用开发快照 `66f5027e5085`，其桥接协议文件与 `44053459b18d` 逐字节一致。
 
@@ -52,7 +52,7 @@ lark-cli auth login --recommend
 安装前请检查插件内容和宿主版本。GitHub Release 可用后，可用以下命令安装指定版本。
 
 ```sh
-botmux plugin install github:botmux-ai/botmux-plugin-lark-cli-inbound@v0.2.0
+botmux plugin install github:botmux-ai/botmux-plugin-lark-cli-inbound@v0.2.1
 ```
 
 本地开发时，先构建源码，再从仓库的上一级目录选择一种安装方式。
@@ -112,7 +112,7 @@ botmux plugin service stop lark-cli-inbound && botmux plugin uninstall lark-cli-
 
 ### 宿主策略
 
-`effectivePolicy` 必须提供 `version: 1`、`groupScope`、`dmScope`、`allowChatIds`、`excludeChatIds` 和 `triggerPrefixes`。缺失、类型非法、含审批命令或版本错误时拒绝收件。双方范围取交集，任一侧排除都生效。插件旧触发词仅做格式校验，状态摘要返回空词表，改词只需改宿主。
+`effectivePolicy` 必须提供 `version: 1`、`groupScope`、`dmScope`、`excludeChatIds` 和 `triggerPrefixes`。`allowChatIds` 可省略，传入时必须是由合法 `oc_` 会话 ID 组成的数组。缺少必填字段、值非法、含审批命令或版本错误时拒绝收件。双方范围取交集，任一侧排除都生效。插件旧触发词仅做格式校验，状态摘要返回空词表，改词只需改宿主。
 
 可选的 `groupTriggerPrefixes` 和 `dmTriggerPrefixes` 分别覆盖对应场景的词表，省略时使用公共词表。场景词表明确为空，或对应布尔字段 `groupRequirePrefix`、`dmRequirePrefix` 明确为 `false` 时，允许无前缀提问。开关未传且词表非空时仍要求前缀。旧宿主可能不下发开关，或在准入、卡片和表情环节再次要求前缀。
 

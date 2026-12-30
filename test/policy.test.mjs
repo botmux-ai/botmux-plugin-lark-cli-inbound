@@ -8,6 +8,9 @@ const mine = { sender: { id: owner, sender_type: 'user' } };
 const mention = { key: '@_user_1', name: 'Owner', id: owner };
 const ask = (key, text, patch = {}) => row(key, group, '@_user_1 ' + text, { mentions: [mention], ...patch });
 const ids = result => result.body.messages.map(m => m.eventId).sort();
+const botmux397 = { version: 1, groupScope: 'all_internal', dmScope: 'all_internal_human',
+  excludeChatIds: [], triggerPrefixes: ['ask'] };
+
 async function setup(t, options = {}) {
   const f = await startFixture({ allowChatIds: [dm, group, self], allowOwnerSelfChatId: self,
     allowOwnerPrefixedCommands: true, ...options });
@@ -20,7 +23,13 @@ async function setup(t, options = {}) {
 test('only a complete and well typed v1 policy can start reads, even with a legacy local prefix', async t => {
   const f = await setup(t);
   const invalid = [null, undefined, {}, { ...f.policy, version: 2 }, { ...f.policy, groupScope: 'any' }];
-  for (const key of Object.keys(f.policy)) invalid.push({ ...f.policy, [key]: undefined }, { ...f.policy, [key]: 7 });
+  for (const key of Object.keys(f.policy)) {
+    if (key !== 'allowChatIds') invalid.push({ ...f.policy, [key]: undefined });
+    invalid.push({ ...f.policy, [key]: 7 });
+  }
+  for (const allowChatIds of [null, 'oc_1', 0, {}, [''], ['bad'], [group, null], [dm, 'bad']]) {
+    invalid.push({ ...botmux397, allowChatIds }, { ...f.policy, allowChatIds });
+  }
   for (const key of ['groupRequirePrefix', 'dmRequirePrefix']) {
     for (const val of [null, 'false', 0, []]) invalid.push({ ...f.policy, [key]: val });
   }
@@ -35,6 +44,84 @@ test('only a complete and well typed v1 policy can start reads, even with a lega
     assert.equal(result.body.code, 'invalid_policy');
   }
   assert.equal(f.calls().length, 0);
+});
+
+test('Botmux 3.97.0 discovers only verified, prefixed questions once without a shared allowlist', async t => {
+  const f = await setup(t, { groupScope: 'all_internal', dmScope: 'all_internal_human',
+    allowChatIds: [], allowOwnerSelfChatId: '', allowOwnerPrefixedCommands: false,
+    triggerPrefixes: ['bmask'], minSearchSpacingMs: 1000 });
+  const poll = since => f.poll(since, { effectivePolicy: botmux397 });
+  const cold = await poll('now');
+  assert.equal(cold.status, 200);
+  f.fixture.chats.push({ chat_id: 'oc_external', chat_mode: 'group', external: true });
+  const question = ask('group', 'ask 你好');
+  const peer = row('peer', dm, 'ask 你好');
+  f.fixture.rows = [question, question, peer, peer, row('outgoing', dm, 'ask 你好', mine),
+    ask('old', 'bmask 你好'), ask('bare', '你好'), ask('empty', 'ask'), row('prefix', group, 'ask'),
+    row('noAt', group, 'ask 你好'),
+    ask('external', 'ask 你好', { chat_id: 'oc_external' }),
+    ask('app', 'ask 你好', { sender: { id: 'ou_example_app', sender_type: 'app' } }),
+    ask('bad', 'ask 你好', { sender: { id: 'invalid', sender_type: 'user' } })];
+  // Force even nonmatching hits through the authoritative message checks.
+  f.fixture.hits = f.fixture.rows.map(({ chat_id, message_id }) => ({ chat_id, message_id }));
+  f.save();
+  const direct = await poll(cold.body.cursor);
+  assert.deepEqual(ids(direct), ['om_peer']);
+  assert.deepEqual(await poll(cold.body.cursor), direct);
+  const chat = await poll(direct.body.cursor);
+  assert.deepEqual(ids(chat), ['om_group']);
+  const next = await poll(chat.body.cursor);
+  assert.deepEqual(ids(next), []);
+  assert.deepEqual(ids(await poll(next.body.cursor)), []);
+  assert(f.calls().filter(c => c.op === 'search').every(c => c.query === 'ask'));
+  const hydrated = f.calls().filter(c => c.op === 'mget').flatMap(c => c.ids);
+  assert(hydrated.includes('om_bare') && !hydrated.includes('om_external'));
+  assert.equal((await f.request('/send', {})).status, 405);
+});
+
+test('omitted and empty host lists close only allowlisted scenes and never widen local access', async t => {
+  const f = await setup(t);
+  const other = 'oc_elsewhere';
+  f.fixture.chats.push({ chat_id: other, chat_mode: 'group', external: false });
+  async function check(patch, expected) {
+    const effectivePolicy = { ...botmux397, ...patch };
+    f.fixture.rows = [];
+    f.save();
+    const cold = await f.poll('now', { effectivePolicy });
+    assert.equal(cold.status, 200);
+    f.fixture.rows = [ask('group', 'ask 你好'), ask('outside', 'ask 你好', { chat_id: other }),
+      row('peer', dm, 'ask 你好'), row('self', self, 'ask 你好', mine)];
+    f.save();
+    assert.deepEqual(ids(await f.poll(cold.body.cursor, { effectivePolicy })), expected);
+  }
+  await check({}, ['om_group', 'om_peer', 'om_self']);
+  await check({ excludeChatIds: [group] }, ['om_peer', 'om_self']);
+  await check({ dmScope: 'disabled' }, ['om_group']);
+  await check({ dmScope: 'owner_self_only' }, ['om_group', 'om_self']);
+  await check({ dmScope: 'owner_self_only', excludeChatIds: [self] }, ['om_group']);
+  await check({ dmScope: 'owner_self_only', allowChatIds: [] }, ['om_group']);
+  await check({ groupScope: 'allowlist', dmScope: 'allowlist', allowChatIds: [dm, other] }, ['om_peer']);
+  for (const list of [{}, { allowChatIds: [] }]) {
+    await check({ ...list, groupScope: 'allowlist' }, ['om_peer', 'om_self']);
+    await check({ ...list, dmScope: 'allowlist' }, ['om_group']);
+    await check({ ...list, groupScope: 'allowlist', dmScope: 'allowlist' }, []);
+    await check({ ...list, groupScope: 'allowlist', dmScope: 'owner_self_only' }, []);
+    await check({ ...list, groupScope: 'allowlist', dmScope: 'disabled' }, []);
+    await check({ ...list, groupScope: 'disabled', dmScope: 'allowlist' }, []);
+  }
+  assert(!f.calls().some(c => c.op === 'probe' || c.op === 'search' || c.id === other || c.ids?.includes(other)));
+});
+
+test('self-only DMs without host IDs still require a local pin, opt-in and verified self', async t => {
+  const effectivePolicy = { ...botmux397, groupScope: 'disabled', dmScope: 'owner_self_only' };
+  for (const patch of [{ allowOwnerSelfChatId: '' }, { allowOwnerPrefixedCommands: false }, { allowOwnerSelfChatId: dm }]) {
+    const f = await setup(t, patch);
+    const cold = await f.poll('now', { effectivePolicy });
+    f.fixture.rows = [row('peer', dm, 'ask 你好'), row('self', self, 'ask 你好', mine)];
+    f.save();
+    assert.deepEqual(ids(await f.poll(cold.body.cursor, { effectivePolicy })), []);
+    assert(!f.calls().some(c => c.op === 'list' || c.op === 'search'));
+  }
 });
 
 test('host words replace legacy words and scene arrays override only their scene, without widening local scope', async t => {

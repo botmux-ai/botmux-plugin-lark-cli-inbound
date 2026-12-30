@@ -8,12 +8,12 @@ The `imUserBridge` declares only `status`, `inbound` and `react`. It has no `sen
 
 ## Host compatibility
 
-**Botmux v3.96.0 and earlier cannot install this plugin.** These versions require a `send` capability and endpoint. At the v0.2.0 release check on 2026-12-29, no stable Botmux release included support for inbound-only bridges.
+**Use v0.2.1 with [Botmux v3.97.0](https://github.com/deepcoldy/botmux/releases/tag/v3.97.0) for prefixed questions.** Botmux can omit `allowChatIds` from a poll. This release accepts those requests while keeping local access limits in force. If the host requires an allowlist for groups or DMs, an omitted or empty list blocks all messages in that scope.
 
 **New in v0.2.0** ([PR #1](https://github.com/botmux-ai/botmux-plugin-lark-cli-inbound/pull/1)) — The plugin reads active chats and recent threads directly to reduce polling latency. It follows the trigger prefixes in the host's `effectivePolicy`.
 
-- **Installation, prefixed questions and faster polling** work with [Botmux #6731](https://github.com/deepcoldy/botmux/pull/6731) alone. Use a build containing merge commit [`44053459b18d`](https://github.com/deepcoldy/botmux/commit/44053459b18d7923a57f96c70bb18a17a25ceaf1) or wait for the first stable release that includes it.
-- **Full prefix-free discovery and separate group and DM rules** require [Botmux #6777](https://github.com/deepcoldy/botmux/pull/6777), still open at the release check. Until it merges and ships, keep using prefixes. The host needs that change to sync `groupRequirePrefix` and `dmRequirePrefix` independently.
+- **Botmux v3.96.0 and earlier cannot install this plugin.** They require a `send` capability and endpoint. [Botmux #6731](https://github.com/deepcoldy/botmux/pull/6731) added inbound-only support.
+- **Full prefix-free discovery and separate group and DM rules** require a host with [Botmux #6777](https://github.com/deepcoldy/botmux/pull/6777). Botmux v3.97.0 sends only the shared prefix list. Keep using prefixes on that version.
 
 Earlier installation and loopback checks used development snapshot `66f5027e5085`. Its bridge protocol file matched `44053459b18d` byte for byte.
 
@@ -52,7 +52,7 @@ Check scope availability and user consent for your tenant. CLI login alone does 
 Review the plugin and the host version before installing. Once the GitHub release is available, install the tagged asset with
 
 ```sh
-botmux plugin install github:botmux-ai/botmux-plugin-lark-cli-inbound@v0.2.0
+botmux plugin install github:botmux-ai/botmux-plugin-lark-cli-inbound@v0.2.1
 ```
 
 For local development, build the checkout first. From its parent directory, choose one installation mode.
@@ -112,7 +112,7 @@ In either discovery mode, `allowChatIds` must be empty or contain only the pinne
 
 ### Host policy
 
-Every `effectivePolicy` needs `version: 1`, `groupScope`, `dmScope`, `allowChatIds`, `excludeChatIds` and `triggerPrefixes`. Missing or malformed fields, reserved approval words and unknown versions fail closed. Both sides must allow the chat and either can exclude it. Legacy local words are validated but only host words apply. Status advertises an empty local prefix list.
+Every `effectivePolicy` needs `version: 1`, `groupScope`, `dmScope`, `excludeChatIds` and `triggerPrefixes`. When present, `allowChatIds` must be an array of valid `oc_` IDs. Missing required fields, malformed values, reserved approval words and unknown versions fail closed. Both sides must allow the chat and either can exclude it. Legacy local words are validated but only host words apply. Status advertises an empty local prefix list.
 
 Optional `groupTriggerPrefixes` and `dmTriggerPrefixes` replace the shared list for their scene. Omission inherits the shared list. An explicit empty list or an explicit `false` in the corresponding `groupRequirePrefix` or `dmRequirePrefix` allows bare questions. With a nonempty list and no switch, a prefix is required. Older hosts may omit switches or enforce their own prefix checks during admission, card selection or reactions.
 
