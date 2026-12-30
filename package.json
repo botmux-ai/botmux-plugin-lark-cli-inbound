@@ -1,6 +1,6 @@
 {
   "name": "botmux-plugin-lark-cli-inbound",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Community inbound-only Botmux imUserBridge using an external lark-cli, with policy narrowing, identity checks and optional user status reactions. No message sending.",
   "type": "module",
   "license": "MIT",
